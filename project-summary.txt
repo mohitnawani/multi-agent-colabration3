@@ -1,0 +1,96 @@
+MULTI-AGENT COLLABORATION SYSTEM - PROJECT SUMMARY
+==================================================
+Document created via multi-agent collaboration: 4 agents researched and
+wrote independent sections, then combined into this single file.
+
+SECTION 1: BACKEND CORE (API, MODELS, AUTH)
+- The backend is a FastAPI 0.141.1 application titled "Multi-Agent Collaboration System" run by uvicorn, using Pydantic 2.13.4 schemas and pydantic-settings for configuration.
+- Key dependencies include SQLAlchemy 2.0.52 with psycopg2-binary (PostgreSQL), LangGraph 1.2.11 (plus langgraph-checkpoint/prebuilt/sdk), langchain-openai and langchain-google-genai, PyJWT, bcrypt, redis, python-dotenv, httpx, orjson, and websockets.
+- On startup main.py calls Base.metadata.create_all(bind=engine) to create tables, adds CORS middleware allowing the Render-hosted frontend and localhost:5173, and mounts all routers under the /api prefix.
+- The teams, agents, tasks, and performance routers are protected by the get_current_user dependency, while the auth and health routers are public.
+- A catch-all GET route serves the built frontend from frontend/dist as a FileResponse, or returns a 503 degraded JSON response when the build is missing.
+- config.py Settings loads database_url, multiple LLM provider keys (Google, OpenAI, Groq with default model openai/gpt-oss-20b, Tavily), and JWT settings (HS256 algorithm, 1440-minute expiry) from a .env file.
+- The database module builds a SQLAlchemy engine from settings.database_url, a SessionLocal session factory, and a get_db yield dependency for request-scoped sessions.
+- ORM models use string UUID primary keys and define User, Team, Agent, Task, AgentOutput, Message, and PerformanceMetric tables.
+- A User owns Teams and Tasks via one-to-many relationships; a Team stores an ordered agent_ids JSON list and an orchestration pattern (sequential/supervisor/debate/parallel).
+- Agents belong to a user, hold role, system_prompt, tools (JSON), llm_model, and temperature, and enforce a unique constraint on (user_id, name).
+- Task references a user and team and tracks status (pending/running/done/failed/awaiting_review), framework (default langgraph), require_approval, and final_output.
+- AgentOutput stores one row per agent submission per task with quality_score and revision_round; Message records inter-agent communication typed as delegation/submission/feedback/question.
+- PerformanceMetric captures response_time_sec, quality_score, revision_count, and token_usage per agent and task.
+- Request schemas include UserRegister/UserLogin/UserOut, TeamCreate/TeamUpdate/TeamOut, AgentCreate/AgentUpdate/AgentOut/AgentFromTemplate, TaskCreate/TaskRunRequest/TaskResumeRequest/TaskOut, and AgentOutputOut, with validators for name, email format, and password length.
+- The auth router provides POST /auth/register (201), POST /auth/login, POST /auth/logout, and GET /auth/me; register and login return the user and set an httpOnly cookie named access_token.
+- Passwords are hashed with bcrypt via hash_password and verified with verify_password, so plaintext passwords are never stored.
+- JWT access tokens are created with PyJWT using HS256 and carry sub (user id), jti (unique token id), iat, and exp, expiring per jwt_expire_minutes.
+- The token is delivered as an httpOnly, SameSite=None cookie (Secure set from cookie_secure or X-Forwarded-Proto) and is also accepted via an Authorization: Bearer header.
+- On logout the token's jti is blacklisted in Redis under the auth:blacklist: prefix with the remaining TTL, and get_current_user rejects any blacklisted jti before loading the user from the database.
+- The health router exposes GET /health, returning {"status": "ok"}.
+- The teams router provides CRUD for teams and validates that agent_ids exist, belong to the caller, contain no duplicates, and have unique agent names.
+- The agents router lists agent templates, creates agents from templates or custom payloads, validates tools against a TOOL_REGISTRY, and blocks deletion of agents still referenced by teams.
+- The tasks router lists/creates/gets/deletes tasks, runs them via LangGraph graphs built from the team pattern (sequential/parallel/debate/supervisor) with an interrupt-based approval flow, plus resume, stop, and an SSE stream endpoint for live progress.
+- The performance router currently returns stub responses: an empty metrics list and a "not implemented" marker for per-agent metrics.
+
+SECTION 2: AGENT ORCHESTRATION (LANGGRAPH)
+- The agent services live in backend/app/services/langgraph with supervisor.py, patterns.py, debate.py, worker_agents.py, reviewer.py, synthesis.py, state.py, checkpointer.py, and llm_client.py, plus tools/research_tools.py, streaming.py, and templates.py.
+- Four collaboration patterns are supported: the supervisor pattern (plan, delegate, review, synthesize), a sequential pipeline, a parallel fan-out/fan-in, and a debate with a judge.
+- The supervisor graph is structured as START to supervisor to approval (optional human gate) to worker_X to reviewer, with a worker revision loop, routing to the next pending agent, and synthesis to END.
+- The Supervisor node decomposes the user task into 2-6 subtasks using structured output (TaskPlan schema) and assigns each subtask to the most appropriate agent from a rendered team roster.
+- An optional human-approval gate (require_approval flag) pauses the graph with a LangGraph interrupt; rejection loops back to the Supervisor with feedback so a revised plan is produced and re-reviewed.
+- Each worker agent runs a classic ReAct tool loop drawn as graph nodes: worker_X routes to a tools_X node when it emits tool calls, the prebuilt ToolNode executes them, and results return to worker_X before a final answer is submitted.
+- Workers are specialized by role: only the tool names listed in an Agent config's tools list are bound, so each agent can call only its own tools.
+- The Reviewer is the supervisor's quality gate, scoring each submission 0-1 with structured output; a score of 0.7 or higher accepts the subtask, while lower scores send the worker back with feedback up to a maximum of 2 revision rounds.
+- After 2 failed revisions, a reassign node dynamically moves the subtask to a different agent, or marks it failed if the whole team has already tried.
+- The Synthesis node intelligently merges accepted agent outputs (quality score at or above threshold) into one cohesive final deliverable with per-section attribution to contributing agents and a one-line team summary.
+- The debate pattern gives two or more agents opposite FOR/AGAINST stances, exchanges opening positions and rebuttals for 2 rounds, then a Judge node writes a structured verdict (winner, reasoning, consensus answer) into final_output.
+- Debate and parallel patterns are deliberately implemented as single graph nodes that drive plain LLM calls in for-loops, keeping the graph small, the audit trail complete, and the AI call count low.
+- The sequential pattern is an assembly line where each agent's final answer hands off to the next agent, ending in synthesis; the parallel pattern fans out one task to every worker and fans back in through synthesis.
+- The shared CollaborationState is a TypedDict holding task_description, subtasks, agent_outputs, messages, history, agent_chat, next, review_pending, feedback, current_phase, final_output, metadata, and require_approval, plus debate-only fields positions, arguments, consensus, and judge_feedback.
+- State writes use annotated reducers: messages and history append, agent_outputs merge per worker key, agent_chat resets via a CHAT_RESET marker, and subtasks, next, current_phase, and final_output are each owned and overwritten by specific nodes.
+- A golden rule is enforced: nodes never mutate state in place; they return update dicts that LangGraph merges, and every write is recorded in history as an auditable trail through log_change.
+- The LLM client configures a ChatOpenAI instance pointed at the Groq OpenAI-compatible API base URL, using the default model openai/gpt-oss-20b (overridable via settings.groq_model) with the API key from settings.groq_api_key, cached with lru_cache.
+- invoke_with_retry avoids blind retry loops to preserve quota, paces consecutive calls with a 7-second sleep, and performs a one-shot corrective pass when a model tries to call a tool it does not have.
+- Error handling classifies failures as quota_exhausted (limit 0 or long delays), tpm_limit (413 tokens-per-minute with a ~65 second reset), transient 429/503 for backoff, and other.
+- The checkpointer currently uses an InMemorySaver that snapshots the full state after every super-step so a task can be resumed by thread_id; a SqliteSaver is planned as the persistent replacement.
+- Research tools in research_tools.py are LangChain-wrapped Python functions: web_search (Tavily API), page_reader (fetches a page and strips HTML to visible text), and note_taker, all registered in TOOL_REGISTRY and mapped via get_tools(names).
+- templates.py provides six ready-made agent recipes (Researcher, Writer, Analyst, Critic, Developer, Designer), each with a role, system prompt, tool list, and temperature.
+- Streaming uses a thread-safe in-memory TaskEventHub per task: the run loop emits one progress event per node update, and GET /api/tasks/{id}/stream forwards them as SSE frames to the frontend.
+- The event hub supports replay on late connect via snapshot, blocking wait for new events, user stop requests honored at node boundaries, and running-state tracking, with events kept in memory only.
+
+SECTION 3: FRONTEND (REACT + VITE)
+- The frontend is a React 19 single-page application built with Vite 8 and TypeScript, located in the frontend directory of the repo.
+- State management uses Redux Toolkit 2 with react-redux 9; the store is configured in src/store/index.ts with five slices: auth, agents, teams, tasks, and toast.
+- Routing uses react-router 7 (BrowserRouter) with routes for /login, /register, /dashboard, /teams, /agents, /tasks, and /tasks/:taskId; all app pages are wrapped in a ProtectedRoute component and the root redirects to /dashboard when authenticated or /login otherwise.
+- Styling is Tailwind CSS 4 plus daisyUI 5, with a custom dark-only "Flight Deck" theme forced via data-theme="dark" in src/main.tsx; UI primitives live in src/components/ui and class merging uses clsx with tailwind-merge via src/lib/cn.ts.
+- Forms use react-hook-form with zod schema validation through @hookform/resolvers, and markdown rendering uses react-markdown with remark-gfm and remark-breaks.
+- The DashboardPage shows stat cards (active tasks, agents online, running teams, quality gate pass rate), the latest run's delegation trail, recent tasks, and active teams; it dispatches listTeams, listAgents, and listTasks on mount.
+- The TeamsPage lists teams in All/My Teams/Templates tabs, shows the four collaboration patterns (sequential, parallel, debate, supervisor), and lets users create teams by picking a pattern and agents or deleting existing teams.
+- The AgentsPage displays agent cards (role, system prompt, tools, model, temperature), lists templates fetched from /api/templates, creates agents from templates via a modal, and deletes agents with a confirm dialog.
+- The TasksPage lists tasks with status filter chips (Queued, Running, Review, Done, Failed), creates tasks against a team with an optional approval pause, runs/re-runs tasks, stops runs, approves or rejects plans with feedback, deletes tasks, and opens a transcript modal.
+- The TaskDetailPage shows a full delegation trail, task description and team membership, the latest agent output, and a collapsible sticky transcript panel on desktop with a mobile transcript section below.
+- The auth slice manages register, login, logout, and checkAuth (calls /auth/me on app load), storing the user object and a "checked" flag used for initial session verification.
+- The agents and teams slices each hold an array, loading flag, and error, with async thunks for list/create/delete against /agents and /teams endpoints.
+- The tasks slice tracks tasks, loading/error, runningTaskId, runResult, and per-agent outputs; runTask and resumeTask use a 600-second axios timeout because agent runs take minutes, and the slice maps a "stopped" run to the "failed" status.
+- The toast slice is a small synchronous slice holding up to four toasts (success/error/info) with addToast and dismissToast reducers, rendered by the global Toaster mounted in App.tsx.
+- AppShell provides the layout shell: a collapsible left rail with NEXUS branding and nav links, a top bar with a Control Room label, a backend health indicator that polls /api/health every minute, and a logout confirm dialog.
+- FlowSchematic is a signature SVG component that draws the agent workflow as an animated signal-board track diagram with stations, signal lamps, a traveling dash, and a diamond quality-gate node; it respects prefers-reduced-motion and is used on the auth screen and empty states.
+- DelegationTrail is the product's signature node strip (Task, Decomposed, Delegated with agent avatars, Quality Gate, Synthesized) that lights up nodes sequentially on mount and highlights the active stage based on task status; it has mini (dashboard) and full (detail page) variants.
+- TranscriptView is the live run transcript: it renders streamed hand-off events with agent avatars, phase tags and timestamps, a collapsible "Run route" station panel, final output, per-agent hand-offs with quality scores and revision rounds, and contextual actions for running, stopping, approving, rejecting, and re-running.
+- Live streaming is handled by the useTaskStream hook, which opens a fetch-based SSE connection to /api/tasks/:id/stream with credentials include and Accept text/event-stream, parses data: frames with a TextDecoder buffer split on blank lines, keeps up to 300 progress events, tracks the active node, and calls onDone on done, error, stopped, or end events.
+- The API client in src/lib/api.ts is an axios instance with baseURL from VITE_API_URL or /api, withCredentials true for cookie-based auth, a 30-second default timeout, and a response interceptor that dispatches a window "auth:unauthorized" event on 401 responses.
+- Auth pages (LoginPage and RegisterPage) sit outside ProtectedRoute, and the overall app wraps routes with the Redux Provider and BrowserRouter, with StrictMode enabled in main.tsx.
+
+SECTION 4: INFRASTRUCTURE & DEPLOYMENT
+- docker-compose.yml defines four services: db, redis, backend, and frontend.
+- The db service uses postgres:16 with user agent_user, password agent_pass, and database multiagent, publishing port 5432 to the host and storing data in the named volume pgdata mounted at /var/lib/postgresql/data; it runs a pg_isready healthcheck with 5s interval, 5s timeout, and 5 retries.
+- The redis service uses redis:7, publishes port 6379, and is healthchecked via redis-cli ping with 5s interval, 3s timeout, and 5 retries.
+- The backend service builds from ./backend, publishes port 8000, and only starts after both db and redis report service_healthy via depends_on conditions.
+- The backend container reads environment from env_file .env and also sets DATABASE_URL to postgresql://agent_user:agent_pass@db:5432/multiagent and REDIS_URL to redis://redis:6379/0; it mounts ./backend:/app and runs uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload.
+- The frontend service builds from ./frontend, publishes port 5173, depends on backend, and receives VITE_API_URL=http://localhost:8000/api and DOCKER=true as environment variables; it mounts ./frontend:/app with an anonymous volume on /app/node_modules.
+- The .env.example file lists the required variables: DATABASE_URL, GOOGLE_API_KEY, JWT_SECRET_KEY, REDIS_URL, COOKIE_SECURE (set to false), and TAVILY_API_KEY.
+- The root .dockerignore excludes virtualenvs, __pycache__, Python bytecode, all .env files, node_modules, .git, and .log files.
+- The backend Dockerfile is based on python:3.11-slim, installs build-essential and libpq-dev, installs dependencies from backend/requirements.txt, then copies backend/ and frontend/dist, sets WORKDIR to /app/backend, and runs uvicorn on 0.0.0.0:8000.
+- The frontend Dockerfile is based on node:20-alpine, runs npm ci, runs npm run build (which runs tsc -b then vite build), exposes port 5173, and starts the Vite dev server bound to 0.0.0.0.
+- frontend/_redirects contains the rule "/* /index.html 200", providing an SPA fallback for static hosting, and vite.config.ts configures a dev server on host 0.0.0.0 port 5173 with polling-based file watching and proxies /api to http://backend:8000 when DOCKER=true, otherwise to http://localhost:8000, with changeOrigin enabled.
+- backend/app/main.py creates the FastAPI app titled "Multi-Agent Collaboration System" and adds CORSMiddleware allowing origins https://multi-agent-colabration-1.onrender.com, http://localhost:5173, and http://127.0.0.1:5173 with credentials, all methods, and all headers.
+- API routers are mounted under the /api prefix; auth and health are public while teams, agents, tasks, and performance require the current-user dependency, and tables are created at startup via Base.metadata.create_all.
+- The backend also serves the built frontend statically from frontend/dist through a catch-all route that falls back to index.html, or returns a 503 degraded JSON response if the frontend build is missing.
+- No root or backend README files exist; the only frontend README is the default React + TypeScript + Vite template documentation, and a frontend DESIGN-TOKENS.md exists but contains design tokens rather than deployment information.
