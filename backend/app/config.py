@@ -1,8 +1,10 @@
 from pydantic_settings import BaseSettings
+from pydantic import field_validator
 
 class Settings(BaseSettings):
     database_url: str
     google_api_key: str = ""
+
     openai_api_key: str = ""
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-20b"
@@ -15,5 +17,15 @@ class Settings(BaseSettings):
 
     class Config:
         env_file = ".env"
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def normalize_database_url(cls, v):
+        v = (v or "").strip()
+        if not v:
+            raise ValueError("DATABASE_URL is not set")
+        if v.startswith("postgres://"):
+            v = "postgresql://" + v[len("postgres://"):]
+        return v
 
 settings = Settings()
