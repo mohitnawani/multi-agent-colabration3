@@ -22,12 +22,15 @@ def blacklist_token(jti: str, ttl_seconds: int) -> None:
     try:
         _get_client().setex(f"{BLOCKLIST_PREFIX}{jti}", ttl_seconds, "revoked")
     except redis.RedisError:
-        logger.warning("redis unavailable during blacklist; token not revoked")
+        logger.exception("redis unavailable during blacklist; logout cannot be completed")
+        raise
 
 
 def is_token_blacklisted(jti: str) -> bool:
     try:
         return bool(_get_client().exists(f"{BLOCKLIST_PREFIX}{jti}"))
     except redis.RedisError:
-        logger.warning("redis unavailable during check; assuming token is valid")
-        return False
+        # The revocation state cannot be verified, so reject the token rather
+        # than allowing a potentially revoked session to continue.
+        logger.exception("redis unavailable during blacklist check; rejecting token")
+        return True

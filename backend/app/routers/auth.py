@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
 import jwt
+import redis
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
@@ -75,7 +76,13 @@ def logout(request: Request, response: Response):
             jti = payload.get("jti")
             if jti:
                 ttl = max(1, int(payload["exp"]) - int(datetime.now(timezone.utc).timestamp()))
-                blacklist_token(jti, ttl)
+                try:
+                    blacklist_token(jti, ttl)
+                except redis.RedisError as exc:
+                    raise HTTPException(
+                        status_code=503,
+                        detail="logout is temporarily unavailable; please retry",
+                    ) from exc
         except jwt.PyJWTError:
             pass
 
