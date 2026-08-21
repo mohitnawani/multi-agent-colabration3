@@ -4,11 +4,8 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from app.models.database import Base, engine
 from app.routers import health, teams, agents, tasks, performance, auth
 from app.services.auth.dependencies import get_current_user
-
-Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Multi-Agent Collaboration System")
 
