@@ -33,11 +33,13 @@ app.include_router(tasks.router, prefix="/api", dependencies=[Depends(get_curren
 app.include_router(performance.router, prefix="/api", dependencies=[Depends(get_current_user)], tags=["performance"])
 
 
+root = os.path.realpath(FRONTEND_DIST)
+
 @app.get("/{full_path:path}")
 async def serve_frontend(full_path: str):
     if os.path.isdir(FRONTEND_DIST):
-        target = os.path.join(FRONTEND_DIST, full_path)
-        if full_path and os.path.isfile(target):
+        target = os.path.realpath(os.path.join(root, full_path))
+        if full_path and os.path.commonpath([root, target]) == root and os.path.isfile(target):
             return FileResponse(target)
         return FileResponse(os.path.join(FRONTEND_DIST, "index.html"))
     return JSONResponse(
