@@ -21,11 +21,12 @@ def _set_auth_cookie(request: Request, response: Response, token: str) -> None:
     forwarded = request.headers.get("x-forwarded-proto", "")
     if not secure and (forwarded.lower() == "https" or request.url.scheme == "https"):
         secure = True
+    samesite: str = "none" if secure else "lax"
     response.set_cookie(
         key=COOKIE_NAME,
         value=token,
         httponly=True,
-        samesite="none",
+        samesite=samesite,
         secure=secure,
         max_age=60 * 60 * 24 * 7,
         path="/",
