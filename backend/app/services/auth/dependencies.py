@@ -24,7 +24,8 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     except jwt.PyJWTError:
         raise HTTPException(status_code=401, detail="invalid or expired token")
 
-    if is_token_blacklisted(payload["jti"]):
+    jti = payload.get("jti")
+    if not jti or is_token_blacklisted(jti):
         raise HTTPException(status_code=401, detail="token revoked")
 
     user = db.get(User, payload["sub"])
