@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-20b"
     tavily_api_key: str = ""
-    jwt_secret_key: str = "change-me"
+    jwt_secret_key: str 
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 1440
     redis_url: str = "redis://localhost:6379/0"
