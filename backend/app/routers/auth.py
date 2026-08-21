@@ -1,9 +1,13 @@
 from datetime import datetime, timezone
 
+from sqlalchemy.orm import Session
 import jwt
 import redis
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from sqlalchemy.orm import Session
+from fastapi.responses import JSONResponse
+from slowapi import Limiter
+from slowapi.errors import HTTPExceptionRateLimitExceeded
+from slowapi.util import get_remote_address
 
 from app.config import settings
 from app.models.database import get_db
@@ -13,7 +17,11 @@ from app.services.auth.dependencies import COOKIE_NAME, get_current_user
 from app.services.auth.redis_session import blacklist_token
 from app.services.auth.security import create_access_token, decode_access_token, hash_password, verify_password
 
+limiter = Limiter(key_func=get_remote_address)
+redis_client = redis.StrictRedis.from_url(settings.redis_url, decode_responses=True)
+
 router = APIRouter()
+router.limiter = limiter
 
 
 def _set_auth_cookie(request: Request, response: Response, token: str) -> None:
@@ -34,6 +42,7 @@ def _set_auth_cookie(request: Request, response: Response, token: str) -> None:
 
 
 @router.post("/auth/register", status_code=201)
+@limiter.limit("5/minute")
 def register(payload: UserRegister, request: Request, response: Response, db: Session = Depends(get_db)):
     existing = db.query(User).filter(User.email == payload.email).first()
     if existing:
@@ -54,6 +63,7 @@ def register(payload: UserRegister, request: Request, response: Response, db: Se
 
 
 @router.post("/auth/login")
+@limiter.limit("5/minute")
 def login(payload: UserLogin, request: Request, response: Response, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email).first()
     if user is None or not verify_password(payload.password, user.password_hash):
