@@ -1,11 +1,17 @@
 from fastapi import APIRouter, Depends, HTTPException
 import logging
+import re
 import traceback
+from collections import deque
+from functools import lru_cache
+import time
+from threading import Lock, Thread
+
 from langgraph.types import Command
 from sqlalchemy.orm import Session
 from starlette.responses import StreamingResponse
 
-from app.models.database import get_db
+from app.models.database import get_db, SessionLocal
 from app.models.orm_models import Agent, AgentOutput, Message, PerformanceMetric, Task, Team, User
 from app.models.schemas import AgentOutputOut, TaskCreate, TaskOut, TaskResumeRequest, TaskRunRequest
 from app.services.auth.dependencies import get_current_user
@@ -293,14 +299,54 @@ def run_task(task_id: str, payload: TaskRunRequest, force: bool = False, db: Ses
     )
     if payload.require_approval or task.require_approval:
         state["require_approval"] = True
-    return _stream_and_finish(
-        graph,
-        state,
-        thread_config(task.id),
-        task,
-        db,
-        "Task paused — approve or reject it via POST /api/tasks/{id}/resume",
+
+    config = thread_config(task.id)
+
+    # Start the agent graph in a background daemon thread so the HTTP worker
+    # returns immediately. The client can follow progress via SSE at /stream.
+    thread = Thread(
+        target=_run_agent_background,
+        args=(task.id, graph, state, config, "Task paused — approve or reject it via POST /api/tasks/{id}/resume"),
+        daemon=True,
     )
+    thread.start()
+
+    return {
+        "task_id": task.id,
+        "status": "running",
+        "detail": "Agent run started in background. Connect to SSE stream for live progress.",
+        "stream_url": f"/tasks/{task.id}/stream",
+    }
+
+
+def _run_agent_background(task_id: str, graph, state, config, paused_detail: str) -> None:
+    """Run the agent graph in a background thread with its own DB session."""
+    from app.routers.tasks import _stream_and_finish
+
+    db = SessionLocal()
+    try:
+        # Query fresh task state from DB so the thread has a consistent view
+        from app.models.orm_models import Task as TaskModel
+        task = db.get(TaskModel, task_id)
+        if task is None:
+            logger.error("Task %s not found when running background agent", task_id)
+            return
+
+        # Reset hub state for this new run
+        hub.clear(task_id)
+        hub.set_running(task_id)
+
+        # Run the graph — this will persist results, emit hub events (SSE),
+        # and handle interrupts/done in its own finally block.
+        _stream_and_finish(graph, state, config, task, db, paused_detail)
+    except Exception as e:
+        logger.exception("Background agent run failed for task %s", task_id)
+    finally:
+        try:
+            hub.clear_running(task_id)
+        except Exception:
+            pass
+        db.close()
 
 
 
