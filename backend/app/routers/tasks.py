@@ -241,11 +241,11 @@ def _stream_and_finish(graph, input, config, task: Task, db: Session, paused_det
 
 def _is_stale(task: Task) -> bool:
     """True if the task has been 'running' far longer than a run can take."""
-    from datetime import datetime, timedelta
+    from datetime import datetime, timedelta, timezone
 
     if not task.updated_at:
         return True
-    return datetime.utcnow() - task.updated_at > timedelta(minutes=STALE_RUN_MINUTES)
+    return datetime.now(timezone.utc) - task.updated_at > timedelta(minutes=STALE_RUN_MINUTES)
 
 
 def _clear_thread_checkpoint(task_id: str) -> None:

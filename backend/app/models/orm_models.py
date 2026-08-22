@@ -1,6 +1,6 @@
 from sqlalchemy import Boolean, Column, String, Integer, Float, DateTime, JSON, ForeignKey, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
-from datetime import datetime
+from datetime import datetime, timezone
 import uuid
 from app.models.database import Base
 
@@ -13,7 +13,7 @@ class User(Base):
     name = Column(String, nullable=False)
     email = Column(String, unique=True, index=True, nullable=False)
     password_hash = Column(String, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     teams = relationship("Team", back_populates="owner")
     tasks = relationship("Task", back_populates="owner")
@@ -25,7 +25,7 @@ class Team(Base):
     name = Column(String, nullable=False)
     pattern = Column(String)  # sequential/supervisor/debate/parallel
     agent_ids = Column(JSON, default=list)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     owner = relationship("User", back_populates="teams")
 
@@ -52,8 +52,12 @@ class Task(Base):
     final_output = Column(Text, nullable=True)
     framework = Column(String, default="langgraph")
     require_approval = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
 
     owner = relationship("User", back_populates="tasks")
 
@@ -65,7 +69,7 @@ class AgentOutput(Base):
     content = Column(Text)
     quality_score = Column(Float, nullable=True)
     revision_round = Column(Integer, default=0)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 class Message(Base):
     __tablename__ = "messages"
@@ -75,7 +79,7 @@ class Message(Base):
     to_agent = Column(String)
     message_type = Column(String)  # delegation/submission/feedback/question
     content = Column(Text)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 class PerformanceMetric(Base):
     __tablename__ = "performance_metrics"
