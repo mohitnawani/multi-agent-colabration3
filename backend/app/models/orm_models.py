@@ -21,7 +21,7 @@ class User(Base):
 class Team(Base):
     __tablename__ = "teams"
     id = Column(String, primary_key=True, default=gen_id)
-    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String, nullable=False)
     pattern = Column(String)  # sequential/supervisor/debate/parallel
     agent_ids = Column(JSON, default=list)
@@ -32,7 +32,7 @@ class Team(Base):
 class Agent(Base):
     __tablename__ = "agents"
     id = Column(String, primary_key=True, default=gen_id)
-    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String, nullable=False)
     role = Column(String)
     system_prompt = Column(Text)
@@ -45,8 +45,8 @@ class Agent(Base):
 class Task(Base):
     __tablename__ = "tasks"
     id = Column(String, primary_key=True, default=gen_id)
-    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
-    team_id = Column(String, ForeignKey("teams.id"))
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    team_id = Column(String, ForeignKey("teams.id", ondelete="SET NULL"))
     description = Column(Text)
     status = Column(String, default="pending")  # pending/running/done/failed/awaiting_review
     final_output = Column(Text, nullable=True)
@@ -64,7 +64,7 @@ class Task(Base):
 class AgentOutput(Base):
     __tablename__ = "agent_outputs"
     id = Column(String, primary_key=True, default=gen_id)
-    task_id = Column(String, ForeignKey("tasks.id"))
+    task_id = Column(String, ForeignKey("tasks.id", ondelete="CASCADE"))
     agent_name = Column(String)
     content = Column(Text)
     quality_score = Column(Float, nullable=True)
@@ -74,7 +74,7 @@ class AgentOutput(Base):
 class Message(Base):
     __tablename__ = "messages"
     id = Column(String, primary_key=True, default=gen_id)
-    task_id = Column(String, ForeignKey("tasks.id"))
+    task_id = Column(String, ForeignKey("tasks.id", ondelete="CASCADE"))
     from_agent = Column(String)
     to_agent = Column(String)
     message_type = Column(String)  # delegation/submission/feedback/question
@@ -85,7 +85,7 @@ class PerformanceMetric(Base):
     __tablename__ = "performance_metrics"
     id = Column(String, primary_key=True, default=gen_id)
     agent_name = Column(String)
-    task_id = Column(String, ForeignKey("tasks.id"))
+    task_id = Column(String, ForeignKey("tasks.id", ondelete="CASCADE"))
     response_time_sec = Column(Float)
     quality_score = Column(Float)
     revision_count = Column(Integer, default=0)
