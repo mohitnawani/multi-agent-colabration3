@@ -77,13 +77,40 @@ class TeamCreate(BaseModel):
         return v
 
 
+SUPPORTED_LLM_MODELS = {
+    "openai/gpt-oss-20b",
+    "openai/gpt-4o",
+    "openai/gpt-4-turbo",
+    "anthropic/claude-3-5-sonnet",
+    "anthropic/claude-3-opus",
+    "groq/mixtral-8x7b-32768",
+    "groq/llama-3.1-70b-versatile",
+    "groq/llama-3.1-8b-versatile",
+}
+
 class AgentCreate(BaseModel):
     name: str
     role: Optional[str] = None
     system_prompt: Optional[str] = None
     tools: list[str] = []
     llm_model: Optional[str] = "openai/gpt-oss-20b"
-    temperature: Optional[float] = 0.7
+    temperature: float = 0.7
+
+    @field_validator("temperature")
+    @classmethod
+    def temperature_valid(cls, v: float) -> float:
+        if v < 0 or v > 2:
+            raise ValueError("temperature must be between 0 and 2")
+        return v
+
+    @field_validator("llm_model")
+    @classmethod
+    def llm_model_valid(cls, v: str) -> str:
+        if v not in SUPPORTED_LLM_MODELS:
+            raise ValueError(
+                f"llm_model must be one of: {', '.join(sorted(SUPPORTED_LLM_MODELS))}"
+            )
+        return v
 
     @field_validator("name")
     @classmethod
@@ -124,6 +151,24 @@ class AgentFromTemplate(BaseModel):
     template_key: str
     name: str
     system_prompt: Optional[str] = None  # optional custom override
+    llm_model: Optional[str] = "openai/gpt-oss-20b"
+    temperature: float = 0.7
+
+    @field_validator("temperature")
+    @classmethod
+    def temperature_valid(cls, v: float) -> float:
+        if v < 0 or v > 2:
+            raise ValueError("temperature must be between 0 and 2")
+        return v
+
+    @field_validator("llm_model")
+    @classmethod
+    def llm_model_valid(cls, v: str) -> str:
+        if v not in SUPPORTED_LLM_MODELS:
+            raise ValueError(
+                f"llm_model must be one of: {', '.join(sorted(SUPPORTED_LLM_MODELS))}"
+            )
+        return v
 
     @field_validator("name")
     @classmethod
@@ -163,6 +208,22 @@ class AgentUpdate(BaseModel):
     tools: Optional[list[str]] = None
     llm_model: Optional[str] = None
     temperature: Optional[float] = None
+
+    @field_validator("temperature")
+    @classmethod
+    def temperature_valid(cls, v: float | None) -> float | None:
+        if v is not None and (v < 0 or v > 2):
+            raise ValueError("temperature must be between 0 and 2")
+        return v
+
+    @field_validator("llm_model")
+    @classmethod
+    def llm_model_valid(cls, v: str | None) -> str | None:
+        if v is not None and v not in SUPPORTED_LLM_MODELS:
+            raise ValueError(
+                f"llm_model must be one of: {', '.join(sorted(SUPPORTED_LLM_MODELS))}"
+            )
+        return v
 
     @field_validator("name")
     @classmethod
