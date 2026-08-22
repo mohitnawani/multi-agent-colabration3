@@ -15,6 +15,7 @@ build/
 
 cookies.txt
 .DS_Store
+frontend/dist
 .idea/
 .vscode/
 Thumbs.db
