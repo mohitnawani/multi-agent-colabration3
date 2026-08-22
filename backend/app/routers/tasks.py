@@ -249,8 +249,8 @@ def _clear_thread_checkpoint(task_id: str) -> None:
     can't collide with the fresh one.
     """
     try:
-        checkpointer.delete_thread(thread_config(task.id)["configurable"]["thread_id"])
-    except Exception:
+        checkpointer.delete_thread(thread_config(task_id)["configurable"]["thread_id"])
+    except (NameError, AttributeError):
         pass  # nothing persisted yet — fine
 
 
