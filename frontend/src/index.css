@@ -1,0 +1,335 @@
+@import url('https://api.fontshare.com/v2/css?f[]=clash-display@400,500,600,700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import "tailwindcss";
+
+/* daisyUI theme - Flight Deck: one theme, dark by default. The
+   instrument-panel identity IS the product; there is no light mode. */
+@plugin "daisyui" {
+  themes: dark --default;
+}
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Flight Deck - warm graphite-navy instrument panel. The single amber
+   accent means "live / needs you", the way runway lighting does. */
+@plugin "daisyui/theme" {
+  name: "dark";
+  --color-primary: #e8a33d;
+  --color-primary-content: #10141c;
+  --color-secondary: #8a93a6;
+  --color-secondary-content: #10141c;
+  --color-accent: #e8a33d;
+  --color-accent-content: #10141c;
+  --color-base-100: #171c26; /* panel - cards, sheets, modals */
+  --color-base-200: #10141c; /* canvas - page background */
+  --color-base-300: #262c38; /* hairline - 1px borders */
+  --color-base-content: #edeef0;
+  --color-neutral: #8a93a6;
+  --color-neutral-content: #10141c;
+  --color-info: #8a93a6;
+  --color-info-content: #10141c;
+  --color-success: #4fbf9f;
+  --color-success-content: #10141c;
+  --color-warning: #e8a33d;
+  --color-warning-content: #10141c;
+  --color-error: #e5533d;
+  --color-error-content: #10141c;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.5rem;
+}
+
+/* Design tokens (Tailwind v4 @theme) - the Flight Deck token table */
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Clash Display", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Core palette - every color traces to the token table */
+  --color-bg-base: #10141c;
+  --color-bg-panel: #171c26;
+  --color-bg-panel-raised: #1e2430;
+  --color-border: #262c38;
+  --color-text-primary: #edeef0;
+  --color-text-secondary: #8a93a6;
+  --color-accent-amber: #e8a33d;
+  --color-accent-amber-dim: #4a3a1f;
+  --color-status-online: #4fbf9f;
+  --color-status-error: #e5533d;
+  --color-status-pending: #8a93a6;
+
+  /* Utility names - remapped so existing ink/console/sheet/line usage
+     follows the token table exactly */
+  --color-ink: #edeef0;
+  --color-ink-muted: #8a93a6;
+  --color-console: #1e2430;
+  --color-sheet: #171c26;
+  --color-line: #262c38;
+
+  /* Signal lamps - status vocabulary (Online/Running/Passed/Failed) */
+  --color-lamp-idle: #8a93a6;
+  --color-lamp-running: #e8a33d;
+  --color-lamp-done: #4fbf9f;
+  --color-lamp-failed: #e5533d;
+  --color-lamp-review: #e8a33d;
+
+  /* Module identity - Teams, Agents, Tasks (dark-tuned, non-status hues) */
+  --color-mod-teams: #b9a3f2;
+  --color-mod-agents: #5fd0c7;
+  --color-mod-tasks: #7fd4ab;
+
+  /* Control room panel register */
+  --color-panel: #10141c;
+  --color-panel-2: #171c26;
+  --color-panel-line: #262c38;
+  --color-panel-text: #edeef0;
+  --color-panel-muted: #8a93a6;
+
+  /* Role identity hues (dark field) */
+  --color-role-blue-dark: #9db9e8;
+  --color-role-green-dark: #7fd4ab;
+  --color-role-slate-dark: #b6c0cf;
+  --color-role-violet-dark: #b9a3f2;
+  --color-role-teal-dark: #5fd0c7;
+  --color-role-rose-dark: #f09bb6;
+
+  /* Type scale - 12 / 14 / 16 / 20 / 28 / 40 */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.6;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.35;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.25;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 1.2;
+  --text-4xl: 2.5rem;
+  --text-4xl--line-height: 1.15;
+}
+
+/* Stacking scale (v4 has no --z-* theme namespace) */
+@utility z-dropdown {
+  z-index: 1000;
+}
+@utility z-sticky {
+  z-index: 1100;
+}
+@utility z-modal {
+  z-index: 1200;
+}
+@utility z-popover {
+  z-index: 1300;
+}
+
+@layer base {
+  body {
+    @apply bg-base-200 text-base-content font-sans antialiased;
+  }
+
+  /* Clash Display for headings - large sizes only, tight tracking */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent-amber) 30%, transparent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+    border-radius: 999px;
+    border: 3px solid var(--color-bg-base);
+  }
+
+  /* Visible keyboard focus - amber, the interactive color */
+  :focus-visible {
+    outline: 2px solid var(--color-accent-amber);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Elevated sheet: cards, tables, modals - depth from color step, no shadows */
+  .surface {
+    @apply bg-base-100 border border-base-300 rounded-box;
+  }
+
+  .page-enter {
+    animation: page-enter 0.22s ease-out both;
+  }
+
+  /* Mono data layer - ids, logs, timestamps, status codes */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Signal lamp system ---------- */
+  .lamp {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .lamp-idle { background: var(--color-lamp-idle); }
+  .lamp-running {
+    background: var(--color-lamp-running);
+    animation: lamp-pulse 1.6s ease-in-out infinite;
+  }
+  .lamp-done { background: var(--color-lamp-done); }
+  .lamp-failed { background: var(--color-lamp-failed); }
+  .lamp-review { background: var(--color-lamp-review); }
+
+  .status-pill {
+    @apply inline-flex items-center gap-1.5 rounded-[4px] px-2 py-0.5 text-xs font-semibold ring-1 ring-inset;
+  }
+  .status-pill-idle { color: var(--color-lamp-idle); background: color-mix(in srgb, var(--color-lamp-idle) 10%, transparent); --tw-ring-color: color-mix(in srgb, var(--color-lamp-idle) 25%, transparent); }
+  .status-pill-running { color: var(--color-lamp-running); background: color-mix(in srgb, var(--color-lamp-running) 10%, transparent); --tw-ring-color: color-mix(in srgb, var(--color-lamp-running) 25%, transparent); }
+  .status-pill-done { color: var(--color-lamp-done); background: color-mix(in srgb, var(--color-lamp-done) 10%, transparent); --tw-ring-color: color-mix(in srgb, var(--color-lamp-done) 25%, transparent); }
+  /* Failed carries the most weight - the state a user must notice first */
+  .status-pill-failed { color: var(--color-lamp-failed); background: color-mix(in srgb, var(--color-lamp-failed) 14%, transparent); --tw-ring-color: color-mix(in srgb, var(--color-lamp-failed) 38%, transparent); font-weight: 700; }
+  .status-pill-review { color: var(--color-lamp-review); background: color-mix(in srgb, var(--color-lamp-review) 10%, transparent); --tw-ring-color: color-mix(in srgb, var(--color-lamp-review) 25%, transparent); }
+
+  /* Legend chips - fixed values on the dark canvas */
+  .legend-chip {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset;
+  }
+  .legend-chip .lamp {
+    background: currentColor;
+  }
+  .legend-idle { color: #8a93a6; background: rgb(138 147 166 / 12%); --tw-ring-color: rgb(138 147 166 / 30%); }
+  .legend-running { color: #e8a33d; background: rgb(232 163 61 / 12%); --tw-ring-color: rgb(232 163 61 / 30%); }
+  .legend-done { color: #4fbf9f; background: rgb(79 191 159 / 12%); --tw-ring-color: rgb(79 191 159 / 30%); }
+  .legend-failed { color: #e5533d; background: rgb(229 83 61 / 12%); --tw-ring-color: rgb(229 83 61 / 30%); }
+
+  /* Markdown (LLM responses) - fenced code without language tag must not
+     inherit the inline-chip styling */
+  .markdown pre code {
+    background: transparent;
+    padding: 0;
+    box-shadow: none;
+    border-radius: 0;
+    color: inherit;
+    font-weight: 400;
+    font-size: 0.75rem;
+  }
+
+  /* Role identity chips - one hue per role family */
+  .role-chip {
+    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset;
+  }
+  .role-researcher { color: var(--color-role-blue-dark); background: color-mix(in srgb, var(--color-role-blue-dark) 12%, transparent); --tw-ring-color: color-mix(in srgb, var(--color-role-blue-dark) 30%, transparent); }
+  .role-writer { color: var(--color-role-green-dark); background: color-mix(in srgb, var(--color-role-green-dark) 12%, transparent); --tw-ring-color: color-mix(in srgb, var(--color-role-green-dark) 30%, transparent); }
+  .role-analyst { color: var(--color-role-slate-dark); background: color-mix(in srgb, var(--color-role-slate-dark) 12%, transparent); --tw-ring-color: color-mix(in srgb, var(--color-role-slate-dark) 30%, transparent); }
+  .role-critic { color: var(--color-role-violet-dark); background: color-mix(in srgb, var(--color-role-violet-dark) 12%, transparent); --tw-ring-color: color-mix(in srgb, var(--color-role-violet-dark) 30%, transparent); }
+  .role-developer { color: var(--color-role-teal-dark); background: color-mix(in srgb, var(--color-role-teal-dark) 12%, transparent); --tw-ring-color: color-mix(in srgb, var(--color-role-teal-dark) 30%, transparent); }
+  .role-designer { color: var(--color-role-rose-dark); background: color-mix(in srgb, var(--color-role-rose-dark) 12%, transparent); --tw-ring-color: color-mix(in srgb, var(--color-role-rose-dark) 30%, transparent); }
+
+  /* Tool tags - data in the mono layer */
+  .tool-tag {
+    @apply inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[11px] font-medium;
+    color: var(--color-ink-muted);
+    background: color-mix(in srgb, var(--color-ink) 4%, transparent);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+
+  /* Spec-sheet table headers */
+  .table :where(th) {
+    @apply text-xs font-semibold text-base-content/55 bg-transparent pb-3 pt-1;
+  }
+  .table :where(td) {
+    @apply py-3.5 text-sm;
+  }
+  .table :where(thead th, thead td) {
+    border-bottom: 1px solid var(--color-line);
+  }
+  .table :where(tbody tr) {
+    border-bottom: 1px solid var(--color-line);
+  }
+  .table :where(tbody tr:last-child) {
+    border-bottom: none;
+  }
+
+  /* Skeleton shimmer */
+  .skeleton-block {
+    @apply rounded-md bg-base-300/70 animate-pulse;
+  }
+}
+
+/* ---------- Delegation trail ---------- */
+/* One orchestrated moment: nodes light up in sequence (150ms stagger) on
+   mount, mirroring supervisor -> agents -> gate -> synthesis. Everywhere
+   else: restraint, 120ms ease-out hovers, reduced-motion respected. */
+.trail-node {
+  transition:
+    background-color 0.12s ease-out,
+    border-color 0.12s ease-out,
+    color 0.12s ease-out;
+}
+.trail-node--lit {
+  animation: trail-lit 0.4s ease-out both;
+}
+.trail-node--active {
+  animation: trail-active 1.8s ease-in-out infinite;
+}
+.trail-node--gate {
+  transform: rotate(45deg);
+}
+.trail-node--gate .trail-node__glyph {
+  transform: rotate(-45deg);
+}
+.trail-line {
+  transition: background-color 0.12s ease-out;
+}
+
+@keyframes trail-lit {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes trail-active {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent-amber) 0%, transparent); }
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent-amber) 18%, transparent); }
+}
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes lamp-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .lamp-running,
+  .trail-node--active {
+    animation: none;
+    opacity: 1;
+  }
+}
