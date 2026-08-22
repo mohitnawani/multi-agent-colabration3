@@ -18,6 +18,8 @@ class UserRegister(BaseModel):
         v = v.strip()
         if len(v) < 2:
             raise ValueError("name must be at least 2 characters")
+        if len(v.encode("utf-8")) > 128:
+            raise ValueError("name must be at most 128 bytes")
         return v
 
     @field_validator("email")
@@ -31,8 +33,11 @@ class UserRegister(BaseModel):
     @field_validator("password")
     @classmethod
     def password_valid(cls, v: str) -> str:
-        if len(v) < 8:
+        encoded = v.encode("utf-8")
+        if len(encoded) < 8:
             raise ValueError("password must be at least 8 characters")
+        if len(encoded) > 72:
+            raise ValueError("password must be at most 72 bytes (bcrypt limit)")
         return v
 
 
@@ -61,6 +66,16 @@ class TeamCreate(BaseModel):
     pattern: Optional[str] = "sequential"
     agent_ids: list[str] = []
 
+    @field_validator("name")
+    @classmethod
+    def name_valid(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("name must be at least 2 characters")
+        if len(v.encode("utf-8")) > 128:
+            raise ValueError("name must be at most 128 bytes")
+        return v
+
 
 class AgentCreate(BaseModel):
     name: str
@@ -69,6 +84,23 @@ class AgentCreate(BaseModel):
     tools: list[str] = []
     llm_model: Optional[str] = "openai/gpt-oss-20b"
     temperature: Optional[float] = 0.7
+
+    @field_validator("name")
+    @classmethod
+    def name_valid(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("name must be at least 2 characters")
+        if len(v.encode("utf-8")) > 128:
+            raise ValueError("name must be at most 128 bytes")
+        return v
+
+    @field_validator("system_prompt")
+    @classmethod
+    def system_prompt_valid(cls, v: str) -> str:
+        if v is not None and len(v.encode("utf-8")) > 2048:
+            raise ValueError("system_prompt must be at most 2048 bytes")
+        return v
 
 
 class TaskCreate(BaseModel):
@@ -93,6 +125,23 @@ class AgentFromTemplate(BaseModel):
     name: str
     system_prompt: Optional[str] = None  # optional custom override
 
+    @field_validator("name")
+    @classmethod
+    def name_valid(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("name must be at least 2 characters")
+        if len(v.encode("utf-8")) > 128:
+            raise ValueError("name must be at most 128 bytes")
+        return v
+
+    @field_validator("system_prompt")
+    @classmethod
+    def system_prompt_valid(cls, v: str) -> str:
+        if v is not None and len(v.encode("utf-8")) > 2048:
+            raise ValueError("system_prompt must be at most 2048 bytes")
+        return v
+
 
 class AgentOut(BaseModel):
     id: str
@@ -115,6 +164,24 @@ class AgentUpdate(BaseModel):
     llm_model: Optional[str] = None
     temperature: Optional[float] = None
 
+    @field_validator("name")
+    @classmethod
+    def name_valid(cls, v: str | None) -> str | None:
+        if v is not None:
+            v = v.strip()
+            if len(v) < 2:
+                raise ValueError("name must be at least 2 characters")
+            if len(v.encode("utf-8")) > 128:
+                raise ValueError("name must be at most 128 bytes")
+        return v
+
+    @field_validator("system_prompt")
+    @classmethod
+    def system_prompt_valid(cls, v: str | None) -> str | None:
+        if v is not None and len(v.encode("utf-8")) > 2048:
+            raise ValueError("system_prompt must be at most 2048 bytes")
+        return v
+
 
 class TeamOut(BaseModel):
     id: str
@@ -131,6 +198,17 @@ class TeamUpdate(BaseModel):
     name: Optional[str] = None
     pattern: Optional[str] = None
     agent_ids: Optional[list[str]] = None
+
+    @field_validator("name")
+    @classmethod
+    def name_valid(cls, v: str | None) -> str | None:
+        if v is not None:
+            v = v.strip()
+            if len(v) < 2:
+                raise ValueError("name must be at least 2 characters")
+            if len(v.encode("utf-8")) > 128:
+                raise ValueError("name must be at most 128 bytes")
+        return v
 
 
 class TaskOut(BaseModel):
