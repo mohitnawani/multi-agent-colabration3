@@ -31,13 +31,12 @@ def _get_owned_agent(agent_id: str, user_id: str, db: Session) -> Agent:
     return agent
 
 
-def _is_agent_in_use(agent_id: str, db: Session) -> bool:
-    """True if any team still references this agent — deleting it would leave
-    dangling ids in that team's roster."""
-    return any(
-        agent_id in (team.agent_ids or [])
-        for team in db.query(Team).all()
-    )
+def _is_agent_in_use(agent_id: str, user_id: str, db: Session) -> bool:
+    """True if any of the current user's teams still references this agent."""
+    return db.query(Team).filter(
+        Team.user_id == user_id,
+        Team.agent_ids.contains([agent_id]),
+    ).first() is not None
 
 
 @router.get("/templates")
@@ -138,7 +137,7 @@ def delete_agent(
     user: User = Depends(get_current_user),
 ):
     agent = _get_owned_agent(agent_id, user.id, db)
-    if _is_agent_in_use(agent_id, db):
+    if _is_agent_in_use(agent_id, user.id, db):
         raise HTTPException(
             status_code=409,
             detail="agent is used by one of your teams — remove it from the team first",
