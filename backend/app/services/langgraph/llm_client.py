@@ -1,7 +1,9 @@
+from collections import deque
 from functools import lru_cache
 import logging
 import re
 import time
+from threading import Lock
 
 from langchain_openai import ChatOpenAI
 
@@ -12,6 +14,50 @@ logger = logging.getLogger(__name__)
 # Groq exposes an OpenAI-compatible API.
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 DEFAULT_MODEL = settings.groq_model or "openai/gpt-oss-20b"
+
+# Token budget: Groq free tier gpt-oss-20b = 8,000 TPM (tokens per minute).
+# A full agent run uses ~8-10 LLM calls x ~850 tokens ≈ ~6,800–8,500 tokens.
+# We use a rolling-window limiter so we only sleep when we've nearly exhausted
+# the 60-second window, rather than a flat 7s tax on every single call.
+TPM_BUDGET = 8_000
+WINDOW_SECONDS = 60
+_tokens_by_ts: deque = deque()  # timestamps (float) of recent calls
+_tokens_lock = Lock()
+
+
+def _trim_window(now: float) -> None:
+    """Remove timestamps older than WINDOW_SECONDS ago from the deque."""
+    while _tokens_by_ts and now - _tokens_by_ts[0] > WINDOW_SECONDS:
+        _tokens_by_ts.popleft()
+
+
+def _wait_if_needed() -> None:
+    """Block the calling thread only if the TPM budget for the rolling window is full."""
+    with _tokens_lock:
+        now = time.monotonic()
+        _trim_window(now)
+
+        consumed = len(_tokens_by_ts)
+        # tokens remaining in this window
+        remaining = TPM_BUDGET - consumed
+
+        if remaining <= 0:
+            # Window is full — wait until the oldest entry exits the window
+            wait_until = _tokens_by_ts[0] + WINDOW_SECONDS
+            sleep_time = wait_until - now
+            if sleep_time > 0:
+                logger.debug(
+                    "TPM window full (%d calls in %ds); sleeping %.1fs",
+                    consumed,
+                    WINDOW_SECONDS,
+                    sleep_time,
+                )
+                time.sleep(sleep_time)
+                now = time.monotonic()
+                _trim_window(now)
+
+        # Record this call's timestamp
+        _tokens_by_ts.append(time.monotonic())
 
 
 @lru_cache(maxsize=64)
@@ -37,14 +83,6 @@ def _retry_delay_seconds(msg: str) -> float | None:
         return float(m.group(1))
     return None
 
-
-# Spread consecutive LLM calls so they don't all land in the same 60s
-# tokens-per-minute window (Groq free tier: gpt-oss-20b = 8,000 TPM;
-# a full agent run uses ~8-10 calls x ~850 tokens).
-PACING_SECONDS = 7.0
-
-# Fixed wait for a tokens-per-minute reset (the window is 60s rolling).
-TPM_RESET_SECONDS = 65.0
 
 # Markers for the "model called a tool it doesn't have" rejection. gpt-oss
 # models natively reach for `browser.search`; when the request binds no tools
@@ -122,9 +160,10 @@ def invoke_with_retry(
     `browser.search`): the API rejects the CALL with a 400, so we tell the
     model the tool is unavailable and let it answer from knowledge.
     """
+    _wait_if_needed()
     try:
         result = chain.invoke(input)
-        time.sleep(PACING_SECONDS)
+        _wait_if_needed()
         return result
     except Exception as exc:
         msg = str(exc)
@@ -138,7 +177,7 @@ def invoke_with_retry(
                     result = chain.invoke(corrective)
                 else:
                     result = chain.invoke(input)
-                time.sleep(PACING_SECONDS)
+                _wait_if_needed()
                 return result
             except Exception as exc2:
                 raise exc2
